@@ -9,8 +9,9 @@ interface WarehousePageProps{
     isTraining: boolean
     dimension: string
     envReady: boolean
+    onVisualReady?: () => void
 }
 
-export default function WarehousePage({sessionId,isTraining,dimension,envReady}:WarehousePageProps) {
-    return <div className="w-full h-screen"><CanvasWrapper sessionId={sessionId} isTraining={isTraining} dimension={dimension} envReady={envReady}/></div>;
+export default function WarehousePage({sessionId,isTraining,dimension,envReady,onVisualReady}:WarehousePageProps) {
+    return <div className="w-full h-screen"><CanvasWrapper sessionId={sessionId} isTraining={isTraining} dimension={dimension} envReady={envReady} onVisualReady={onVisualReady}/></div>;
 }

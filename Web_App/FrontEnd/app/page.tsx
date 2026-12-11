@@ -67,6 +67,9 @@ export default function RLShowcase() {
   const [wantStart, setWantStart] = useState(false);
   // this constant ensures that the start button can only be triggered once even if the user click on the button twice or more:
   const [isStarting, setIsStarting] = useState(false);
+  const [visualReadyKey, setVisualReadyKey] = useState<string | null>(null);
+  const [trainingError, setTrainingError] = useState<string | null>(null);
+
   // const [plotURL, setplotURL] = useState<string | null | undefined>(null)
 
   const lastStatsDqn = useRef({average_reward: 0.0, time:"0.0s", delivered: 0})
@@ -82,6 +85,16 @@ export default function RLShowcase() {
   const [totalPackages, setTotalPackages] = useState([146])
   const [mounted, setMounted] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(null)
+  const visualKey = `${sessionId}:${selectedDimension}`;
+  const isInitializing = isStarting || (isTraining && visualReadyKey !== visualKey && !trainingError);
+  const onVisualReady = useCallback(() => setVisualReadyKey(visualKey), [visualKey]);
+  useEffect(() => {
+    if (!isTraining || visualReadyKey === visualKey || trainingError) return;
+    const timer = setTimeout(() => {
+      setTrainingError("Visualization is taking longer than expected. Reset training to try again.");
+    }, 60_000);
+    return () => clearTimeout(timer);
+  }, [isTraining, visualReadyKey, visualKey, trainingError]);
   // const [socket2d, setSocket2d] = useState<WebSocket | null>(null);
   // const [socket3d, setSocket3d] = useState<WebSocket | null>(null);
 
@@ -161,6 +174,7 @@ export default function RLShowcase() {
       setTrainingProgress(100);
     } else if (data.type === "error") {
       setIsTraining(false);
+      setTrainingError("Training failed. Please try again.");
     }
   }, []);
 
@@ -298,7 +312,7 @@ export default function RLShowcase() {
         if(!cancelled) setEnvReady(true);
 
       } catch(e) {
-        if(!cancelled) setEnvReady(false);
+        if(!cancelled) { setEnvReady(false); setTrainingError("Environment initialization failed. Reset training to try again."); }
         console.warn("env_init waiter:",e);
       }
     })();
@@ -327,6 +341,10 @@ export default function RLShowcase() {
     // this condition ensures that we are not double triggering the start training button
     if(isTraining || isStarting) return;
     setIsStarting(true);
+    setTrainingError(null);
+    setVisualReadyKey(null);
+    setSessionId(null);
+    setEnvReady(false);
     try {
       const config: TrainingConfig = {
         algorithm: selectedAlgorithm,
@@ -360,7 +378,8 @@ export default function RLShowcase() {
 
     } catch (error) {
       console.error("Failed to start training:", error)
-      simulateTraining()
+      setIsTraining(false);
+      setTrainingError("Unable to start training. Please try again.");
     } finally{
       setIsStarting(false)
     }
@@ -380,6 +399,8 @@ export default function RLShowcase() {
     }
 
     setIsTraining(false)
+    setTrainingError(null)
+    setVisualReadyKey(null)
     setTrainingProgress(0)
     setSessionId(null)
     // setWsConnection(null)
@@ -631,7 +652,12 @@ export default function RLShowcase() {
                   <div className="space-y-3">
                     <div className="flex space-x-2">
                       <Button onClick={handleStartTraining} disabled={isTraining||isStarting} className="flex-1">
-                        {isTraining ? (
+                        {isInitializing ? (
+                          <>
+                            <span className="h-4 w-4 mr-2 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                            Initializing...
+                          </>
+                        ) : isTraining ? (
                           <>
                             <Pause className="h-4 w-4 mr-2" />
                             Training...
@@ -643,7 +669,7 @@ export default function RLShowcase() {
                           </>
                         )}
                       </Button>
-                      <Button variant="outline" onClick={handleReset}>
+                      <Button variant="outline" onClick={handleReset} disabled={isStarting}>
                         <RotateCcw className="h-4 w-4" />
                       </Button>
                     </div>
@@ -684,51 +710,25 @@ export default function RLShowcase() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {sessionId && selectedDimension === "2D" &&(
-                      <WarehouseRender sessionId={sessionId} isTraining={isTraining} mode={selectedDimension} envReady={envReady}/>
+                  <div className={`relative ${isInitializing || trainingError ? "min-h-[400px]" : ""}`}>
+                    {sessionId && selectedDimension === "2D" && (
+                      <WarehouseRender key={visualKey} sessionId={sessionId} isTraining={isTraining} mode={selectedDimension} envReady={envReady} onVisualReady={onVisualReady}/>
                     )}
-                  {sessionId && selectedDimension === "3D" &&(
-                      <WarehousePage sessionId={sessionId} isTraining={isTraining} dimension={selectedDimension} envReady={envReady}/>
-                    )
-                  }
-                  {/* Placeholder for when training starts but visualization isn't ready */}
-                  {isTraining && !sessionId && (
-                    <div className="flex items-center justify-center h-[400px] border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg">
-                      <div className="text-center space-y-4">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
-                        <div className="space-y-2">
-                          <p className="text-lg font-medium text-gray-700 dark:text-gray-300">
-                            Initializing Training Environment...
-                          </p>
-                          <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Setting up the {selectedDimension} visualization
-                          </p>
+                    {sessionId && selectedDimension === "3D" && (
+                      <WarehousePage key={visualKey} sessionId={sessionId} isTraining={isTraining} dimension={selectedDimension} envReady={envReady} onVisualReady={onVisualReady}/>
+                    )}
+                    {(isInitializing || trainingError) && (
+                      <div role="status" className={`${sessionId ? "absolute inset-0 z-10" : "h-[400px]"} min-h-[160px] flex items-center justify-center rounded-lg border bg-background p-6 text-center`}>
+                        <div className="space-y-3">
+                          {!trainingError && <div className="animate-spin rounded-full h-10 w-10 border-2 border-primary border-t-transparent mx-auto" />}
+                          <p className="text-lg font-medium">{trainingError ? "Training unavailable" : "Initializing training..."}</p>
+                          <p className="text-sm text-muted-foreground">{trainingError || "Preparing the simulation environment. Visualizations will appear shortly."}</p>
                         </div>
                       </div>
-                    </div>
-                  )}
-                  {/* Placeholder for when session exists but env isn't ready */}
-                  {isTraining && sessionId && !envReady && (
-                    <div className="flex items-center justify-center h-[400px] border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg">
-                      <div className="text-center space-y-4">
-                        <div className="animate-pulse flex space-x-4 justify-center">
-                          <div className="rounded-full bg-blue-500 h-3 w-3"></div>
-                          <div className="rounded-full bg-blue-500 h-3 w-3"></div>
-                          <div className="rounded-full bg-blue-500 h-3 w-3"></div>
-                        </div>
-                        <div className="space-y-2">
-                          <p className="text-lg font-medium text-gray-700 dark:text-gray-300">
-                            Environment Loading...
-                          </p>
-                          <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Preparing {selectedDimension} warehouse simulation
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                   {/* Default placeholder when not training */}
-                  {!isTraining && !sessionId && (
+                  {!isTraining && !sessionId && !isStarting && !trainingError && (
                     <div className="flex items-center justify-center h-[400px] border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg">
                       <div className="text-center space-y-4">
                         <div className="mx-auto w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-lg flex items-center justify-center">

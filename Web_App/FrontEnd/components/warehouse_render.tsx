@@ -16,6 +16,7 @@ interface WarehouseRenderProps {
     isTraining: boolean
     mode: string
     envReady: boolean
+    onVisualReady?: () => void
     // URL?: string|null|undefined
 }
 
@@ -23,7 +24,7 @@ function validId(id: unknown): id is string{
     return typeof id==="string" && id!=="undefined" && id!== "null" && id.length>0 && id!== undefined && id!== null
 }
 
-export function WarehouseRender({ sessionId, isTraining, mode, envReady}: WarehouseRenderProps) {
+export function WarehouseRender({ sessionId, isTraining, mode, envReady, onVisualReady}: WarehouseRenderProps) {
     const [imageData, setImageData] = useState<string | null>(null)
 
     const handlePlotMsg = useCallback((event: MessageEvent)=>{
@@ -108,6 +109,7 @@ export function WarehouseRender({ sessionId, isTraining, mode, envReady}: Wareho
             // src={`data:image/jpeg;base64,${imageData}`}
             src = {source}
             alt="Warehouse Rendering"
+            onLoad={onVisualReady}
             className="w-full h-auto rounded border mt-1"
         />
         ) : (

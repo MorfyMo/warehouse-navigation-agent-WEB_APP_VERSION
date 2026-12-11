@@ -3,7 +3,7 @@
 import { useWS } from "@/hooks/useWS";
 import { wsPaths } from "@/lib/api";
 import { OrbitControls } from '@react-three/drei';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import WarehouseScene from './warehouse_scene';
@@ -22,13 +22,22 @@ interface CanvasProps{
     isTraining: boolean
     dimension: string
     envReady: boolean
+    onVisualReady?: () => void
 }
 
 function validId(id: unknown): id is string{
     return typeof id==="string" && id!=="undefined" && id!== "null" && id.length>0
 }
 
-export default function CanvasWrapper({sessionId,isTraining,dimension, envReady}:CanvasProps) {
+function VisualReady({ onReady }: { onReady?: () => void }) {
+    const frames = useRef(0);
+    useFrame(() => {
+        if (++frames.current === 2) onReady?.();
+    });
+    return null;
+}
+
+export default function CanvasWrapper({sessionId,isTraining,dimension, envReady, onVisualReady}:CanvasProps) {
     // const [envinit,setEnvInit]=useState(false);
     const [grid, setGrid] = useState<number[][]>([]);
 
@@ -281,7 +290,7 @@ export default function CanvasWrapper({sessionId,isTraining,dimension, envReady}
         <ambientLight intensity={1.5} />
         <pointLight position={[10, 10, 10]} />
 
-        {grid.length>0&&(<WarehouseScene grid={grid} />)}
+        {grid.length > 0 && grid[0]?.length > 0 && (<><WarehouseScene grid={grid} /><VisualReady onReady={onVisualReady} /></>)}
         <OrbitControls />
     </Canvas>
     );
